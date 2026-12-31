@@ -1536,7 +1536,7 @@
                 <a href="assets/grace-2027.mp4">Open the animation</a>
               </video>
             </div>
-            <p class="film-note">✦ Press play ✦</p>
+            <p class="film-note">✦ Press play with sound ✦</p>
           </figure>
         </div>
       </article>
@@ -1889,27 +1889,6 @@
           tone({ freq: 1180, to: 900, dur: 0.06, gain: 0.055, type: 'triangle' });
         }
 
-        // one firework: deep boom plus sparkly crackle
-        function firework() {
-          tone({ freq: 150, to: 45, dur: 0.45, gain: 0.22 });
-          noise({ dur: 0.34, type: 'highpass', freq: 1800, q: 0.6, gain: 0.11, attack: 0.01 });
-          noise({ t: 0.12, dur: 0.45, type: 'bandpass', freq: 3600, q: 0.5, gain: 0.05, attack: 0.09 });
-        }
-
-        // single glassy sparkle
-        function sparkle() {
-          const base = 2400 + Math.random() * 900;
-          tone({ freq: base, dur: 0.5, gain: 0.05, type: 'triangle' });
-          tone({ t: 0.05, freq: base * 1.5, dur: 0.4, gain: 0.03, type: 'sine' });
-        }
-
-        // tiny high twinkle for the town lights coming on
-        function twinkle() {
-          const notes = [2637, 3136, 3520, 4186, 4699];
-          const f = notes[Math.floor(Math.random() * notes.length)];
-          tone({ freq: f, dur: 0.35, gain: 0.028, type: 'sine', attack: 0.004 });
-        }
-
         // quiet page whisper when a paragraph reveals
         function pageTick() {
           noise({ dur: 0.09, freq: 3200, q: 0.8, gain: 0.035, attack: 0.004 });
@@ -1921,26 +1900,6 @@
           noise({ dur: 0.1, type: 'lowpass', freq: 700, q: 0.7, gain: 0.05, attack: 0.004 });
         }
 
-        // cheerful rising run for the happy hop
-        function happyArpeggio() {
-          [1319, 1568, 1976, 2637].forEach((f, i) => {
-            tone({ t: i * 0.07, freq: f, dur: 0.45, gain: 0.055, type: 'triangle' });
-          });
-        }
-
-        // warm chord swell for the closing title card
-        function titleChime() {
-          [523, 659, 784, 1047, 1319].forEach((f, i) => {
-            tone({ t: i * 0.09, freq: f, dur: 1.9, gain: 0.055, type: 'sine', attack: 0.12 });
-            tone({ t: i * 0.09, freq: f * 2, dur: 1.2, gain: 0.018, type: 'sine', attack: 0.1 });
-          });
-        }
-
-        // firework rocket rising whistle
-        function rocket() {
-          tone({ freq: 420, to: 2100, dur: 0.55, gain: 0.035, type: 'triangle', attack: 0.15 });
-        }
-
         return {
           ensure,
           waxCrack,
@@ -1950,14 +1909,8 @@
           loveBurst,
           whooshBack,
           click,
-          firework,
-          sparkle,
-          twinkle,
           pageTick,
           stamp,
-          happyArpeggio,
-          titleChime,
-          rocket,
           isEnabled: () => enabled,
           setEnabled(value) { enabled = Boolean(value); }
         };
@@ -2365,21 +2318,12 @@
          ============================================================ */
       splitWords(letterBody);
 
-      /* P.S. film: autoplay muted once when it scrolls into view */
+      /* P.S. film: plays with its own baked-in sound design when the reader presses play */
       const graceFilm = $('#graceFilm');
-      let filmSeen = false;
-      if (graceFilm && !reduceMotion && 'IntersectionObserver' in window) {
-        const filmObserver = new IntersectionObserver((entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting && !filmSeen) {
-              filmSeen = true;
-              graceFilm.muted = true;
-              const playPromise = graceFilm.play();
-              if (playPromise && playPromise.catch) playPromise.catch(() => {});
-            }
-          });
-        }, { threshold: 0.55 });
-        filmObserver.observe(graceFilm);
+      if (graceFilm) {
+        graceFilm.addEventListener('play', () => {
+          if (!sfx.isEnabled()) graceFilm.muted = true;
+        });
       }
 
       const openBtn = $('#openBtn');
@@ -2387,66 +2331,6 @@
 
        const musicToggle = $('#musicToggle');
        if (musicToggle) musicToggle.addEventListener('click', () => { sfx.click(); song.toggle(); });
-
-       /* Sound cues synced to the silent Roblox film (seconds on the video timeline) */
-       const filmCues = [
-         { t: 0.55, fn: () => sfx.sparkle() },
-         { t: 1.25, fn: () => sfx.flapWhoosh() },
-         { t: 2.35, fn: () => sfx.letterChime() },
-         { t: 2.85, fn: () => sfx.whooshBack() },
-         { t: 4.45, fn: () => sfx.waxCrack() },
-         { t: 4.62, fn: () => sfx.paperSlide() },
-         { t: 5.0, fn: () => sfx.letterChime() },
-         { t: 7.95, fn: () => sfx.happyArpeggio() },
-         { t: 8.35, fn: () => sfx.sparkle() },
-         { t: 8.95, fn: () => sfx.whooshBack() },
-         ...Array.from({ length: 11 }, (_, i) => ({ t: 9.4 + i * 0.5, fn: () => sfx.twinkle() })),
-         { t: 16.95, fn: () => sfx.whooshBack() },
-         { t: 17.55, fn: () => sfx.firework() },
-         { t: 18.05, fn: () => sfx.firework() },
-         { t: 18.55, fn: () => sfx.firework() },
-         { t: 19.15, fn: () => sfx.firework() },
-         { t: 19.35, fn: () => sfx.rocket() },
-         { t: 19.8, fn: () => sfx.firework() },
-         { t: 20.35, fn: () => sfx.firework() },
-         { t: 20.9, fn: () => sfx.firework() },
-         { t: 21.4, fn: () => sfx.firework() },
-         { t: 21.7, fn: () => sfx.rocket() },
-         { t: 22.05, fn: () => sfx.firework() },
-         { t: 22.55, fn: () => sfx.firework() },
-         { t: 23.05, fn: () => sfx.firework() },
-         { t: 23.5, fn: () => sfx.firework() },
-         { t: 23.85, fn: () => sfx.rocket() },
-         { t: 24.05, fn: () => sfx.firework() },
-         { t: 24.55, fn: () => sfx.firework() },
-         { t: 25.0, fn: () => sfx.firework() },
-         { t: 25.55, fn: () => sfx.titleChime() },
-         { t: 27.3, fn: () => sfx.sparkle() }
-       ];
-       let filmSfxCursor = 0;
-       if (graceFilm) {
-         const filmSeekCursor = () => {
-           filmSfxCursor = filmCues.findIndex((c) => c.t > graceFilm.currentTime);
-           if (filmSfxCursor < 0) filmSfxCursor = filmCues.length;
-         };
-         const filmTick = () => {
-           if (graceFilm.paused || graceFilm.ended) return;
-           const t = graceFilm.currentTime;
-           while (filmSfxCursor < filmCues.length && t >= filmCues[filmSfxCursor].t) {
-             filmCues[filmSfxCursor].fn();
-             filmSfxCursor += 1;
-           }
-           requestAnimationFrame(filmTick);
-         };
-         graceFilm.addEventListener('play', () => {
-           sfx.ensure();
-           if (filmSfxCursor >= filmCues.length || graceFilm.currentTime < (filmCues[filmSfxCursor - 1] || { t: 0 }).t) {
-             filmSeekCursor();
-           }
-           requestAnimationFrame(filmTick);
-         });
-         graceFilm.addEventListener('seeked', filmSeekCursor);
-       }
 
        const sfxBtn = $('#sfxBtn');
        if (sfxBtn) {
@@ -2457,6 +2341,7 @@
            sfxBtn.setAttribute('aria-label', next ? 'Mute sound effects' : 'Unmute sound effects');
            const label = sfxBtn.querySelector('span');
            if (label) label.textContent = next ? 'Sound on' : 'Sound muted';
+           if (graceFilm) graceFilm.muted = !next;
            if (next) sfx.click();
          });
        }

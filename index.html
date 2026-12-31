@@ -1788,6 +1788,7 @@
           ctx = new AC();
           master = ctx.createGain();
           master.gain.value = 0.5;
+          if (ctx.state === 'suspended') ctx.resume().catch(() => {});
           const comp = ctx.createDynamicsCompressor();
           comp.threshold.value = -18;
           comp.ratio.value = 4;
@@ -1895,6 +1896,51 @@
           noise({ t: 0.12, dur: 0.45, type: 'bandpass', freq: 3600, q: 0.5, gain: 0.05, attack: 0.09 });
         }
 
+        // single glassy sparkle
+        function sparkle() {
+          const base = 2400 + Math.random() * 900;
+          tone({ freq: base, dur: 0.5, gain: 0.05, type: 'triangle' });
+          tone({ t: 0.05, freq: base * 1.5, dur: 0.4, gain: 0.03, type: 'sine' });
+        }
+
+        // tiny high twinkle for the town lights coming on
+        function twinkle() {
+          const notes = [2637, 3136, 3520, 4186, 4699];
+          const f = notes[Math.floor(Math.random() * notes.length)];
+          tone({ freq: f, dur: 0.35, gain: 0.028, type: 'sine', attack: 0.004 });
+        }
+
+        // quiet page whisper when a paragraph reveals
+        function pageTick() {
+          noise({ dur: 0.09, freq: 3200, q: 0.8, gain: 0.035, attack: 0.004 });
+        }
+
+        // soft thump as the stamp lands
+        function stamp() {
+          tone({ freq: 170, to: 85, dur: 0.18, gain: 0.12 });
+          noise({ dur: 0.1, type: 'lowpass', freq: 700, q: 0.7, gain: 0.05, attack: 0.004 });
+        }
+
+        // cheerful rising run for the happy hop
+        function happyArpeggio() {
+          [1319, 1568, 1976, 2637].forEach((f, i) => {
+            tone({ t: i * 0.07, freq: f, dur: 0.45, gain: 0.055, type: 'triangle' });
+          });
+        }
+
+        // warm chord swell for the closing title card
+        function titleChime() {
+          [523, 659, 784, 1047, 1319].forEach((f, i) => {
+            tone({ t: i * 0.09, freq: f, dur: 1.9, gain: 0.055, type: 'sine', attack: 0.12 });
+            tone({ t: i * 0.09, freq: f * 2, dur: 1.2, gain: 0.018, type: 'sine', attack: 0.1 });
+          });
+        }
+
+        // firework rocket rising whistle
+        function rocket() {
+          tone({ freq: 420, to: 2100, dur: 0.55, gain: 0.035, type: 'triangle', attack: 0.15 });
+        }
+
         return {
           ensure,
           waxCrack,
@@ -1905,6 +1951,13 @@
           whooshBack,
           click,
           firework,
+          sparkle,
+          twinkle,
+          pageTick,
+          stamp,
+          happyArpeggio,
+          titleChime,
+          rocket,
           isEnabled: () => enabled,
           setEnabled(value) { enabled = Boolean(value); }
         };
@@ -2147,6 +2200,7 @@
             start: 'top 92%',
             once: true,
             onEnter: () => {
+              sfx.pageTick();
               gsap.to(words, {
                 opacity: 1,
                 y: 0,
@@ -2250,6 +2304,7 @@
           .to(paper, { opacity: 1, y: 0, scale: 1, rotateX: 0, duration: 1.15, ease: 'power3.out' }, 0)
           .from(letterHead.children, { opacity: 0, y: 16, duration: 0.7, stagger: 0.055, ease: 'power2.out' }, 0.25)
           .from('.stamp', { opacity: 0, rotate: 20, scale: 0.8, duration: 0.75, ease: 'back.out(1.5)' }, 0.38)
+          .call(() => sfx.stamp(), null, 0.95)
           .from('#musicCard', { opacity: 0, y: 20, duration: 0.7, ease: 'power2.out' }, 0.46)
           .from('.closing', { opacity: 0, y: 14, duration: 0.8, ease: 'power2.out' }, 0.75)
           .add(() => {
@@ -2333,31 +2388,64 @@
        const musicToggle = $('#musicToggle');
        if (musicToggle) musicToggle.addEventListener('click', () => { sfx.click(); song.toggle(); });
 
-       /* Firework pops synced to the silent Roblox film */
-       const filmBursts = [17.35, 17.95, 18.55, 19.15, 19.75, 20.35, 21.0, 21.65, 22.35, 23.1, 23.9];
+       /* Sound cues synced to the silent Roblox film (seconds on the video timeline) */
+       const filmCues = [
+         { t: 0.55, fn: () => sfx.sparkle() },
+         { t: 1.25, fn: () => sfx.flapWhoosh() },
+         { t: 2.35, fn: () => sfx.letterChime() },
+         { t: 2.85, fn: () => sfx.whooshBack() },
+         { t: 4.45, fn: () => sfx.waxCrack() },
+         { t: 4.62, fn: () => sfx.paperSlide() },
+         { t: 5.0, fn: () => sfx.letterChime() },
+         { t: 7.95, fn: () => sfx.happyArpeggio() },
+         { t: 8.35, fn: () => sfx.sparkle() },
+         { t: 8.95, fn: () => sfx.whooshBack() },
+         ...Array.from({ length: 11 }, (_, i) => ({ t: 9.4 + i * 0.5, fn: () => sfx.twinkle() })),
+         { t: 16.95, fn: () => sfx.whooshBack() },
+         { t: 17.55, fn: () => sfx.firework() },
+         { t: 18.05, fn: () => sfx.firework() },
+         { t: 18.55, fn: () => sfx.firework() },
+         { t: 19.15, fn: () => sfx.firework() },
+         { t: 19.35, fn: () => sfx.rocket() },
+         { t: 19.8, fn: () => sfx.firework() },
+         { t: 20.35, fn: () => sfx.firework() },
+         { t: 20.9, fn: () => sfx.firework() },
+         { t: 21.4, fn: () => sfx.firework() },
+         { t: 21.7, fn: () => sfx.rocket() },
+         { t: 22.05, fn: () => sfx.firework() },
+         { t: 22.55, fn: () => sfx.firework() },
+         { t: 23.05, fn: () => sfx.firework() },
+         { t: 23.5, fn: () => sfx.firework() },
+         { t: 23.85, fn: () => sfx.rocket() },
+         { t: 24.05, fn: () => sfx.firework() },
+         { t: 24.55, fn: () => sfx.firework() },
+         { t: 25.0, fn: () => sfx.firework() },
+         { t: 25.55, fn: () => sfx.titleChime() },
+         { t: 27.3, fn: () => sfx.sparkle() }
+       ];
        let filmSfxCursor = 0;
        if (graceFilm) {
+         const filmSeekCursor = () => {
+           filmSfxCursor = filmCues.findIndex((c) => c.t > graceFilm.currentTime);
+           if (filmSfxCursor < 0) filmSfxCursor = filmCues.length;
+         };
          const filmTick = () => {
            if (graceFilm.paused || graceFilm.ended) return;
            const t = graceFilm.currentTime;
-           while (filmSfxCursor < filmBursts.length && t >= filmBursts[filmSfxCursor]) {
-             sfx.firework();
+           while (filmSfxCursor < filmCues.length && t >= filmCues[filmSfxCursor].t) {
+             filmCues[filmSfxCursor].fn();
              filmSfxCursor += 1;
            }
            requestAnimationFrame(filmTick);
          };
          graceFilm.addEventListener('play', () => {
            sfx.ensure();
-           if (filmSfxCursor >= filmBursts.length || graceFilm.currentTime < (filmBursts[filmSfxCursor - 1] || 0)) {
-             filmSfxCursor = filmBursts.findIndex((b) => b > graceFilm.currentTime);
-             if (filmSfxCursor < 0) filmSfxCursor = filmBursts.length;
+           if (filmSfxCursor >= filmCues.length || graceFilm.currentTime < (filmCues[filmSfxCursor - 1] || { t: 0 }).t) {
+             filmSeekCursor();
            }
            requestAnimationFrame(filmTick);
          });
-         graceFilm.addEventListener('seeked', () => {
-           filmSfxCursor = filmBursts.findIndex((b) => b > graceFilm.currentTime);
-           if (filmSfxCursor < 0) filmSfxCursor = filmBursts.length;
-         });
+         graceFilm.addEventListener('seeked', filmSeekCursor);
        }
 
        const sfxBtn = $('#sfxBtn');

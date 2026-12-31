@@ -1227,6 +1227,9 @@
     }
     .ghost-btn.primary:hover { background: #fff9ed; }
     .ghost-btn svg { width: 1.05em; height: 1.05em; }
+    .ghost-btn .sfx-mute { display: none; }
+    .ghost-btn[aria-pressed="false"] .sfx-waves { display: none; }
+    .ghost-btn[aria-pressed="false"] .sfx-mute { display: inline; }
 
     .toast {
       position: fixed;
@@ -1547,6 +1550,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"></path><path d="M4.5 5.2v4.2h4.2"></path></svg>
           <span>Back to envelope</span>
         </button>
+        <button class="ghost-btn" id="sfxBtn" type="button" aria-pressed="true" aria-label="Mute sound effects">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.6 9.6v4.8h3.1l4.3 3.4V6.2L7.7 9.6H4.6Z"></path><path class="sfx-waves" d="M15.1 9.4a3.7 3.7 0 0 1 0 5.2"></path><path class="sfx-waves" d="M17.7 6.9a7.2 7.2 0 0 1 0 10.2"></path><path class="sfx-mute" d="M15.3 9.8l4.4 4.4"></path><path class="sfx-mute" d="M19.7 9.8l-4.4 4.4"></path></svg>
+          <span>Sound on</span>
+        </button>
       </div>
     </section>
   </main>
@@ -1761,6 +1768,147 @@
       window.addEventListener('resize', resizeAll, { passive: true });
       if (!reduceMotion) requestAnimationFrame(canvasLoop);
       else renderCanvas(0);
+
+      /* ============================================================
+         1b. Sound effects — tiny Web Audio synth, no external files
+         ============================================================ */
+      const sfx = (() => {
+        let ctx = null;
+        let master = null;
+        let noiseBuf = null;
+        let enabled = true;
+
+        function ensure() {
+          if (ctx) {
+            if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+            return ctx;
+          }
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          ctx = new AC();
+          master = ctx.createGain();
+          master.gain.value = 0.5;
+          const comp = ctx.createDynamicsCompressor();
+          comp.threshold.value = -18;
+          comp.ratio.value = 4;
+          master.connect(comp);
+          comp.connect(ctx.destination);
+
+          // one second of white noise, reused for every whoosh/crackle
+          noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+          const data = noiseBuf.getChannelData(0);
+          for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+          return ctx;
+        }
+
+        function ready() {
+          return enabled ? ensure() : null;
+        }
+
+        function noise({ t = 0, dur = 0.3, type = 'bandpass', freq = 1200, q = 1, sweep = null, gain = 0.2, attack = 0.01 }) {
+          const c = ready();
+          if (!c) return;
+          const start = c.currentTime + t;
+          const src = c.createBufferSource();
+          src.buffer = noiseBuf;
+          src.loop = true;
+          const filter = c.createBiquadFilter();
+          filter.type = type;
+          filter.frequency.setValueAtTime(freq, start);
+          filter.Q.value = q;
+          if (sweep) filter.frequency.exponentialRampToValueAtTime(Math.max(40, sweep), start + dur);
+          const g = c.createGain();
+          g.gain.setValueAtTime(0.0001, start);
+          g.gain.exponentialRampToValueAtTime(gain, start + attack);
+          g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+          src.connect(filter);
+          filter.connect(g);
+          g.connect(master);
+          src.start(start);
+          src.stop(start + dur + 0.05);
+        }
+
+        function tone({ t = 0, freq = 440, to = null, type = 'sine', dur = 0.3, gain = 0.15, attack = 0.006 }) {
+          const c = ready();
+          if (!c) return;
+          const start = c.currentTime + t;
+          const osc = c.createOscillator();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, start);
+          if (to) osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), start + dur);
+          const g = c.createGain();
+          g.gain.setValueAtTime(0.0001, start);
+          g.gain.exponentialRampToValueAtTime(gain, start + attack);
+          g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+          osc.connect(g);
+          g.connect(master);
+          osc.start(start);
+          osc.stop(start + dur + 0.03);
+        }
+
+        // wax seal breaking: crisp crack over a soft low thump
+        function waxCrack() {
+          noise({ dur: 0.13, type: 'highpass', freq: 2200, q: 0.7, gain: 0.26, attack: 0.002 });
+          tone({ freq: 130, to: 55, dur: 0.22, gain: 0.3 });
+        }
+
+        // envelope flap swinging open
+        function flapWhoosh() {
+          noise({ t: 0.06, dur: 0.72, freq: 380, sweep: 2400, q: 1.2, gain: 0.14, attack: 0.08 });
+          noise({ t: 0.5, dur: 0.55, freq: 2000, sweep: 500, q: 1.1, gain: 0.08, attack: 0.05 });
+        }
+
+        // letter sliding out of the envelope
+        function paperSlide() {
+          noise({ dur: 0.7, freq: 2600, sweep: 900, q: 0.8, gain: 0.1, attack: 0.06 });
+        }
+
+        // soft glassy chime when the letter lands
+        function letterChime() {
+          [1568, 1976, 2349, 3136].forEach((f, i) => {
+            tone({ t: i * 0.075, freq: f, dur: 1.1, gain: 0.075, type: 'triangle' });
+            tone({ t: i * 0.075, freq: f * 2, dur: 0.7, gain: 0.025, type: 'sine' });
+          });
+        }
+
+        // hearts and petals bursting from the button
+        function loveBurst() {
+          tone({ freq: 680, to: 190, dur: 0.28, gain: 0.16 });
+          [2093, 2637, 3136, 3951].forEach((f, i) => {
+            tone({ t: 0.05 + i * 0.05, freq: f, dur: 0.6, gain: 0.05, type: 'triangle' });
+          });
+        }
+
+        // returning to the envelope
+        function whooshBack() {
+          noise({ dur: 0.62, freq: 1900, sweep: 320, q: 1, gain: 0.13, attack: 0.04 });
+        }
+
+        function click() {
+          tone({ freq: 1180, to: 900, dur: 0.06, gain: 0.055, type: 'triangle' });
+        }
+
+        // one firework: deep boom plus sparkly crackle
+        function firework() {
+          tone({ freq: 150, to: 45, dur: 0.45, gain: 0.22 });
+          noise({ dur: 0.34, type: 'highpass', freq: 1800, q: 0.6, gain: 0.11, attack: 0.01 });
+          noise({ t: 0.12, dur: 0.45, type: 'bandpass', freq: 3600, q: 0.5, gain: 0.05, attack: 0.09 });
+        }
+
+        return {
+          ensure,
+          waxCrack,
+          flapWhoosh,
+          paperSlide,
+          letterChime,
+          loveBurst,
+          whooshBack,
+          click,
+          firework,
+          isEnabled: () => enabled,
+          setEnabled(value) { enabled = Boolean(value); }
+        };
+      })();
 
       /* ============================================================
          2. Song — wave to earth · love. (official SoundCloud track)
@@ -2053,11 +2201,16 @@
          const btn = $('#openBtn');
          if (btn) btn.disabled = true;
          song.play();
+         sfx.ensure();
+         sfx.waxCrack();
 
         if (reduceMotion) {
           showLetterScene(true);
           return;
         }
+
+        sfx.flapWhoosh();
+        setTimeout(() => sfx.paperSlide(), 340);
 
         gsap.killTweensOf('#envelope');
         const tl = gsap.timeline({
@@ -2088,6 +2241,8 @@
            drawBotanicals(paper);
           return;
         }
+
+        sfx.letterChime();
 
         letterTl = gsap.timeline();
         gsap.set(paper, { opacity: 0, y: 56, scale: 0.93, rotateX: 6, transformPerspective: 1200 });
@@ -2124,6 +2279,7 @@
         const btn = $('#openBtn');
         if (btn) btn.disabled = false;
 
+        sfx.whooshBack();
         window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
 
         gsap.fromTo('.envelope-wrap', { opacity: 0, y: 34, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.75, ease: 'power3.out' });
@@ -2135,6 +2291,7 @@
         const x = event.clientX || window.innerWidth / 2;
         const y = event.clientY || window.innerHeight * 0.8;
         spawnLoveBurst(x, y);
+        sfx.loveBurst();
 
         if (toast && !reduceMotion) {
           if (toastTl) toastTl.kill();
@@ -2174,11 +2331,52 @@
       if (openBtn) openBtn.addEventListener('click', openLetter);
 
        const musicToggle = $('#musicToggle');
-       if (musicToggle) musicToggle.addEventListener('click', () => song.toggle());
+       if (musicToggle) musicToggle.addEventListener('click', () => { sfx.click(); song.toggle(); });
+
+       /* Firework pops synced to the silent Roblox film */
+       const filmBursts = [17.35, 17.95, 18.55, 19.15, 19.75, 20.35, 21.0, 21.65, 22.35, 23.1, 23.9];
+       let filmSfxCursor = 0;
+       if (graceFilm) {
+         const filmTick = () => {
+           if (graceFilm.paused || graceFilm.ended) return;
+           const t = graceFilm.currentTime;
+           while (filmSfxCursor < filmBursts.length && t >= filmBursts[filmSfxCursor]) {
+             sfx.firework();
+             filmSfxCursor += 1;
+           }
+           requestAnimationFrame(filmTick);
+         };
+         graceFilm.addEventListener('play', () => {
+           sfx.ensure();
+           if (filmSfxCursor >= filmBursts.length || graceFilm.currentTime < (filmBursts[filmSfxCursor - 1] || 0)) {
+             filmSfxCursor = filmBursts.findIndex((b) => b > graceFilm.currentTime);
+             if (filmSfxCursor < 0) filmSfxCursor = filmBursts.length;
+           }
+           requestAnimationFrame(filmTick);
+         });
+         graceFilm.addEventListener('seeked', () => {
+           filmSfxCursor = filmBursts.findIndex((b) => b > graceFilm.currentTime);
+           if (filmSfxCursor < 0) filmSfxCursor = filmBursts.length;
+         });
+       }
+
+       const sfxBtn = $('#sfxBtn');
+       if (sfxBtn) {
+         sfxBtn.addEventListener('click', () => {
+           const next = !sfx.isEnabled();
+           sfx.setEnabled(next);
+           sfxBtn.setAttribute('aria-pressed', String(next));
+           sfxBtn.setAttribute('aria-label', next ? 'Mute sound effects' : 'Unmute sound effects');
+           const label = sfxBtn.querySelector('span');
+           if (label) label.textContent = next ? 'Sound on' : 'Sound muted';
+           if (next) sfx.click();
+         });
+       }
 
        const videoPlayOverlay = $('#videoPlayOverlay');
        if (videoPlayOverlay) {
          videoPlayOverlay.addEventListener('click', () => {
+           sfx.click();
            if (song.hasError()) {
              window.open('https://soundcloud.com/wavetoearth-music/love', '_blank', 'noopener');
            } else {
